@@ -1,0 +1,30 @@
+From: Gonzalo Diaz Lopez
+Subject: [PATCH] interpreter: use the host llvm-tblgen when cross compiling
+
+With builtin_llvm, interpreter/CMakeLists.txt hardcodes
+LLVM_TABLEGEN_EXE to ${LLVM_BINARY_DIR}/bin/llvm-tblgen, i.e. the
+target binary. When cross compiling, cling's ClingOptions.td is then
+processed with a riscv64 executable on the x86 build host:
+  llvm-tblgen: cannot execute binary file: Exec format error
+Take LLVM_TABLEGEN_EXE/LLVM_TABLEGEN_TARGET from the llvm-project/llvm
+directory instead: when cross compiling LLVM points them at its NATIVE
+host build (llvm/NATIVE/bin/llvm-tblgen, target llvm-tblgen-host).
+
+Upstream-Status: Pending
+Signed-off-by: Gonzalo Diaz Lopez
+
+--- a/interpreter/CMakeLists.txt	2026-11-16 17:07:27.651001149 +0100
++++ b/interpreter/CMakeLists.txt	2026-11-16 17:07:27.669001499 +0100
+@@ -271,6 +271,12 @@
+     else()
+       set(LLVM_TABLEGEN_EXE "${LLVM_BINARY_DIR}/$<CONFIG>/bin/llvm-tblgen.exe")
+     endif()
++  elseif(CMAKE_CROSSCOMPILING)
++    # The target llvm-tblgen can't run on the build host: use the host
++    # (NATIVE) tablegen that LLVM builds when cross compiling, and its target
++    # for dependency ordering.
++    get_directory_property(LLVM_TABLEGEN_EXE DIRECTORY llvm-project/llvm DEFINITION LLVM_TABLEGEN_EXE)
++    get_directory_property(LLVM_TABLEGEN_TARGET DIRECTORY llvm-project/llvm DEFINITION LLVM_TABLEGEN_TARGET)
+   else()
+     set(LLVM_TABLEGEN_EXE "${LLVM_BINARY_DIR}/bin/llvm-tblgen")
+   endif()

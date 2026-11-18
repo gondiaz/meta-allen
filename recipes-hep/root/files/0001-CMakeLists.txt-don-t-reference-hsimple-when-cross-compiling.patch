@@ -1,0 +1,23 @@
+From: Gonzalo Diaz Lopez
+Subject: [PATCH] CMakeLists.txt: don't reference hsimple when it isn't defined
+
+hsimple is only created when NOT CMAKE_CROSSCOMPILING, but the
+runtime_cxxmodules block adds a dependency to it unconditionally, so a
+cross-compiling configure fails with:
+  Cannot add target-level dependencies to non-existent target "hsimple".
+Still present in v6-40-04 and master (checked 2026-11-16).
+
+Upstream-Status: Pending
+Signed-off-by: Gonzalo Diaz Lopez
+
+--- a/CMakeLists.txt	2026-11-16 12:33:04.804328474 +0100
++++ b/CMakeLists.txt	2026-11-16 12:33:04.808328572 +0100
+@@ -581,7 +581,7 @@
+   install(FILES ${CMAKE_BINARY_DIR}/tutorials/hsimple.root DESTINATION ${CMAKE_INSTALL_TUTDIR} COMPONENT tests)
+ endif()
+ 
+-if(runtime_cxxmodules)
++if(runtime_cxxmodules AND TARGET hsimple)
+   add_dependencies(hsimple modules_idx)
+ endif()
+ 

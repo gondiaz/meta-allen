@@ -1,0 +1,47 @@
+From: Gonzalo Diaz Lopez
+Subject: [PATCH] Run rootcling and root.exe through CMAKE_CROSSCOMPILING_EMULATOR
+
+The build runs freshly built rootcling_stage1, rootcling (dictionaries and
+C++ module PCMs) and root.exe (modules.idx). When cross compiling these are
+target binaries ("cannot execute binary file: Exec format error" on the
+build host). Prefix them with CMAKE_CROSSCOMPILING_EMULATOR (e.g. a
+qemu-user wrapper). Running the *target* rootcling under emulation also
+keeps the generated dictionaries/PCMs target-correct (riscv64 ABI, type
+sizes), which a host rootcling would not. Empty emulator = unchanged.
+
+Upstream-Status: Pending
+Signed-off-by: Gonzalo Diaz Lopez
+
+diff -ru a/cmake/modules/RootMacros.cmake b/cmake/modules/RootMacros.cmake
+--- a/cmake/modules/RootMacros.cmake	2026-11-17 10:22:15.829307539 +0100
++++ b/cmake/modules/RootMacros.cmake	2026-11-17 10:22:15.852308309 +0100
+@@ -644,7 +644,7 @@
+     if(APPLE)
+       set(command ${CMAKE_COMMAND} -E env SDKROOT=${CMAKE_OSX_SYSROOT} $<TARGET_FILE:rootcling_stage1>)
+     else()
+-      set(command $<TARGET_FILE:rootcling_stage1>)
++      set(command ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:rootcling_stage1>)
+     endif()
+     set(ROOTCLINGDEP rconfigure)
+     set(pcm_name)
+@@ -656,7 +656,7 @@
+         if(APPLE)
+           set(command ${CMAKE_COMMAND} -E env "ROOTIGNOREPREFIX=1" SDKROOT=${CMAKE_OSX_SYSROOT} $<TARGET_FILE:rootcling> -rootbuild)
+         else()
+-          set(command ${CMAKE_COMMAND} -E env "ROOTIGNOREPREFIX=1" $<TARGET_FILE:rootcling> -rootbuild)
++          set(command ${CMAKE_COMMAND} -E env "ROOTIGNOREPREFIX=1" ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:rootcling> -rootbuild)
+         endif()
+         # Modules need RConfigure.h copied into include/.
+         set(ROOTCLINGDEP rootcling rconfigure)
+diff -ru a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt	2026-11-17 10:22:15.833307673 +0100
++++ b/CMakeLists.txt	2026-11-17 10:22:15.852308309 +0100
+@@ -544,7 +544,7 @@
+                                 ROOTIGNOREPREFIX=1 ROOT_HIST=0 $<TARGET_FILE:root.exe> -l -q -b)
+   else()
+     set(modules_idx_cmd COMMAND ROOT_INCLUDE_PATH=${DEFAULT_ROOT_INCLUDE_PATH}
+-                                ROOTIGNOREPREFIX=1 ROOT_HIST=0 $<TARGET_FILE:root.exe> -l -q -b)
++                                ROOTIGNOREPREFIX=1 ROOT_HIST=0 ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:root.exe> -l -q -b)
+   endif()
+   add_custom_command(OUTPUT ${library_output_dir}/modules.idx
+                      COMMAND ${CMAKE_COMMAND} -E remove -f modules.idx modules.timestamp
