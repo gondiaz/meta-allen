@@ -20,7 +20,7 @@ Board builds additionally need meta-xilinx and meta-arm: see [doc/02-yocto-setup
 
 | Recipe | Version | Status |
 |---|---|---|
-| `recipes-hep/root` | ROOT 6.40.02 (`-Dminimal=ON`) | builds; runs under qemu-user ([doc/04-root.md](doc/04-root.md)) |
+| `recipes-hep/root` | ROOT 6.40.02 (`-Dminimal=ON`) | builds; runs in the booted qemuriscv64 image with a header-path workaround ([doc/04-root.md](doc/04-root.md)) |
 | Gaudi, Allen Core and their dependencies | — | to do |
 
 ## Usage
@@ -33,6 +33,10 @@ bitbake root
 ## Documentation
 
 Full from-scratch procedure: [doc/README.md](doc/README.md).
+
+**Important:** keep bitbake's `TMPDIR` and `SSTATE_DIR` off CephFS. Its kernel client
+corrupts sparse files: [doc/known-issue-cephfs.md](doc/known-issue-cephfs.md)
+(reproducer: `scripts/ceph-hole-repro.sh`).
 
 ## Maintainer
 

@@ -51,9 +51,11 @@ Generated in `meta-genesys2-bsp/conf/`: `machine/microblaze-v-genesys2-sdt-mbv64
 ## First image
 
 ```
-bitbake core-image-minimal        # ~4 h the first time
-ls tmp/deploy/images/microblaze-v-genesys2-sdt-mbv64/
+bitbake core-image-minimal        # ~4 h the first time (lpns245, TMPDIR on local disk)
+ls /data/ia/gdiazlop/yocto/build/tmp/deploy/images/microblaze-v-genesys2-sdt-mbv64/
 ```
+`tmp/` is `TMPDIR` on local disk (see [02](02-yocto-setup.md#build-output-on-local-disk)),
+not `build/tmp`.
 Outputs: `Image` (linux-xlnx 6.18), `devicetree/microblaze-riscv-linux.dtb`, OpenSBI
 `fw_{jump,dynamic,payload}.*`, U-Boot `u-boot*`, rootfs `*.rootfs.cpio.gz`.
 

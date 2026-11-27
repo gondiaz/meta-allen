@@ -10,6 +10,7 @@ Follow the steps in order.
 | 4. ROOT: recipe, build, test | [04-root.md](04-root.md) |
 | 5. QEMU (qemuriscv64) build for application testing | [05-qemu-riscv64.md](05-qemu-riscv64.md) |
 | 6. Gaudi, Allen Core | to do |
+| Known issue: CephFS corrupts build output | [known-issue-cephfs.md](known-issue-cephfs.md) |
 
 ## Conventions
 
@@ -17,7 +18,10 @@ Follow the steps in order.
   mounted as `/root` (`$HOME`) in the container. All paths below are in-container.
 - Two container modes:
   - **root** (package installs only): `apptainer shell -f --writable --home /root --bind ./workspace:/root --pwd /root almalinux9_sandbox/`
-  - **user** (everything else; bitbake refuses root): `apptainer shell --home /root --bind ./workspace:/root --pwd /root almalinux9_sandbox/`
+  - **user** (everything else; bitbake refuses root), on **lpns245**:
+    `apptainer shell --home /root --bind ./workspace:/root --bind /data/ia/gdiazlop --pwd /root almalinux9_sandbox/`
+- Build output (`TMPDIR`, sstate) lives on local disk in `/data/ia/gdiazlop/yocto/`, not on
+  CephFS: see [known-issue-cephfs.md](known-issue-cephfs.md).
 - Every build shell, in this order:
   ```
   source ~/bitbake-builds/poky-wrynose/buildtools/environment-setup-x86_64-pokysdk-linux

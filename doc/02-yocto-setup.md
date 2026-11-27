@@ -16,6 +16,27 @@ This creates `~/bitbake-builds/poky-wrynose/{layers,build,config}` and
 `~/bitbake-builds/site.conf` (shared DL_DIR and SSTATE_DIR).
 The revisions are pinned in `poky-wrynose/config/sources-fixed-revisions.json`.
 
+## Build output on local disk
+
+`$HOME` (`workspace/`) is on CephFS, which corrupts sparse files
+([known-issue-cephfs.md](known-issue-cephfs.md)). Put `TMPDIR` and `SSTATE_DIR` on
+the local disk of the build node (lpns245: `/data/ia`), and bind it into the container:
+```
+# host, on lpns245
+mkdir -p /data/ia/$USER/yocto/{build,build-qemu,sstate-cache}
+apptainer shell --home /root --bind ./workspace:/root --bind /data/ia/$USER --pwd /root almalinux9_sandbox/
+```
+```
+# ~/bitbake-builds/site.conf: replace the SSTATE_DIR line
+SSTATE_DIR ?= "/data/ia/gdiazlop/yocto/sstate-cache"
+# ~/bitbake-builds/poky-wrynose/build/conf/local.conf: append
+TMPDIR = "/data/ia/gdiazlop/yocto/build/tmp"
+```
+(build-qemu: [05-qemu-riscv64.md](05-qemu-riscv64.md).) Check with
+`bitbake -e | grep -E '^(TMPDIR|SSTATE_DIR)='`. Run bitbake only on lpns245: on other
+nodes `/data` is NFS, and bitbake refuses to keep its hash-equivalence database there.
+`DL_DIR`, layers and `conf/` stay on CephFS.
+
 ## buildtools (required on AlmaLinux 9)
 
 AlmaLinux 9 ships tar 1.34, but the Yocto sanity check needs tar ≥ 1.35 on EL9

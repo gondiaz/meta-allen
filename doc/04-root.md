@@ -10,7 +10,8 @@ source ~/bitbake-builds/poky-wrynose/buildtools/environment-setup-x86_64-pokysdk
 source ~/bitbake-builds/poky-wrynose/build/init-build-env
 bitbake root
 ```
-Packages: `tmp/deploy/rpm/<tune>/root{,-dev,-doc,-dbg,-src}-6.40.02-r0.*.rpm`.
+Packages: `$TMPDIR/deploy/rpm/<tune>/root{,-dev,-doc,-dbg,-src}-6.40.02-r0.*.rpm`
+(`TMPDIR=/data/ia/gdiazlop/yocto/build/tmp`).
 
 ## Cross-compilation fixes in the recipe
 
@@ -29,7 +30,7 @@ Packages: `tmp/deploy/rpm/<tune>/root{,-dev,-doc,-dbg,-src}-6.40.02-r0.*.rpm`.
 ## Test 1: run the build tree under qemu-user (no image needed)
 
 ```
-W=~/bitbake-builds/poky-wrynose/build/tmp/work/riscv64imafdc_zicbom_zba_zbb_zbc_zbs-poky-linux/root/6.40.02
+W=/data/ia/gdiazlop/yocto/build/tmp/work/riscv64imafdc_zicbom_zba_zbb_zbc_zbs-poky-linux/root/6.40.02
 cd $W/build
 PATH=$W/recipe-sysroot-native/usr/bin:$PATH ROOTIGNOREPREFIX=1 $W/root-qemuwrapper bin/root.exe -b -l -q \
   -e 'std::cout << gROOT->GetVersion() << " " << gSystem->GetBuildArch() << std::endl;' \
@@ -42,6 +43,23 @@ TH1.Print Name  = h, Entries= 1000, Total sum= 1000
 ```
 (An extra `not a dynamic executable` line comes from the qemu-user setup and is harmless.)
 
-## Test 2: installed package in the QEMU image
+## Test 2: installed package in the booted QEMU image
 
-See [05-qemu-riscv64.md](05-qemu-riscv64.md). To do.
+See [05-qemu-riscv64.md](05-qemu-riscv64.md#root-in-the-image). Verified 2026-11-27
+with the workaround below.
+
+**Open issue: C++ header path baked at build time.** On the target, Cling fails with
+`CIFactory.cpp:643 … Assertion 'llvm::sys::fs::exists(SystemDir)'`, after trying to run
+`riscv64-poky-linux-g++` (no compiler on the target). Cause:
+- `cling-compiledata.h` sets `CLING_CXX_INCL` to the build-time path
+  `$TMPDIR/work/…/root/6.40.02/recipe-sysroot/usr/include/c++/15.3.0:…`, which doesn't exist on the target.
+- The prebuilt C++ module `std.pcm` records the same path. Changing only
+  `-DCLING_CXX_HEADERS` would make the modules mismatch their headers. Cling's CMake also
+  discards a value that doesn't exist on the build host.
+
+Workaround (proven): make that path exist on the target as a link to `/usr/include/c++`:
+```
+P=/data/ia/gdiazlop/yocto/build-qemu/tmp/work/riscv64imafdc-poky-linux/root/6.40.02/recipe-sysroot/usr/include
+mkdir -p $P && ln -s /usr/include/c++ $P/c++
+```
+Also: ROOT calls `ldd` (`sh: ldd: command not found`, harmless). Proper recipe fix: to do.
