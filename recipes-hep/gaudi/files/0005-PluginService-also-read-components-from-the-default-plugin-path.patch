@@ -1,0 +1,31 @@
+From: Gonzalo Diaz Lopez
+Subject: [PATCH] PluginService: also read *.components from the default plugin path
+
+Registry::initialize() reads the *.components files (the catalogue of
+components and the libraries providing them) only from the directories in
+$GAUDI_PLUGIN_PATH and $LD_LIBRARY_PATH. The plugin service's own directory,
+getDefaultPluginPath() (dir of libGaudiPluginService.so, e.g. /usr/lib), is
+only used to dlopen libraries. On a system installation without those
+variables (embedded Linux image) no component is found:
+  ServiceManager FATAL No Service factory for EvtDataSvc available.
+
+Also scan getDefaultPluginPath(), after $LD_LIBRARY_PATH: the registry keeps
+the first entry of each factory, so components found through the environment
+still take precedence. With the environment set (build tree, LCG views) the
+result is the same as before.
+
+Upstream-Status: Pending
+Signed-off-by: Gonzalo Diaz Lopez
+
+--- a/GaudiPluginService/src/PluginServiceV2.cpp	2026-12-16 15:35:21.495657385 +0100
++++ b/GaudiPluginService/src/PluginServiceV2.cpp	2026-12-16 15:35:33.878919451 +0100
+@@ -152,6 +152,9 @@
+             std::smatch       m;
+             std::stringstream search_path;
+             if ( auto ptr = std::getenv( envVar ) ) search_path << ptr;
++            // Also look in the directory of this library (the install dir, e.g.
++            // /usr/lib), last so that the environment can still override it.
++            if ( &envVar == std::end( envVars ) - 1 ) search_path << sep << getDefaultPluginPath();
+             logger().debug( std::string( "searching factories in " ) + envVar );
+ 
+             // std::string_view::size_type start_pos = 0, end_pos = 0;

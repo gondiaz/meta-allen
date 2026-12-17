@@ -20,7 +20,8 @@ bitbake-config-build enable-fragment distro/poky
 bitbake-config-build enable-fragment machine/qemuriscv64
 bitbake-config-build enable-fragment core/yocto/sstate-mirror-cdn
 cat >> conf/local.conf <<'EOF'
-IMAGE_INSTALL:append = " root libstdc++-dev"
+# Allen Core stack: Gaudi, ROOT (+ C++ headers for Cling)
+IMAGE_INSTALL:append = " gaudi root libstdc++-dev"
 # Local disk: CephFS corrupts sparse files (doc/known-issue-cephfs.md)
 TMPDIR = "/data/ia/gdiazlop/yocto/build-qemu/tmp"
 # Test image: passwordless root login on the serial console
@@ -56,10 +57,12 @@ If the boot stops right after the OpenSBI banner, the kernel `Image` is corrupt 
 
 ## ROOT in the image
 
-In the guest (verified 2026-11-27):
+In the guest (verified 2026-11-27 with the link workaround, 2026-12-15 with
+`CLING_CPPSYSINCL`). `snapshot` mode discards guest changes, so redo this after every boot:
 ```
-P=/data/ia/gdiazlop/yocto/build-qemu/tmp/work/riscv64imafdc-poky-linux/root/6.40.02/recipe-sysroot/usr/include
-mkdir -p $P && ln -s /usr/include/c++ $P/c++          # workaround, see 04-root.md
+# C++ header path for Cling: only needed for images built before the recipe fix
+# (see 04-root.md, workaround 1)
+export CLING_CPPSYSINCL=/usr/include/c++/15.3.0:/usr/include/c++/15.3.0/riscv64-poky-linux:/usr/include/c++/15.3.0/backward
 root.exe -b -l -q \
   -e 'std::cout << gROOT->GetVersion() << " " << gSystem->GetBuildArch() << std::endl;' \
   -e 'TH1F h("h","h",10,0,1); for (int i=0;i<1000;++i) h.Fill(gRandom->Rndm()); h.Print();'

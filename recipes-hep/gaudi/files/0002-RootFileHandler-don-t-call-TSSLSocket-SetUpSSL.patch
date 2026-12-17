@@ -1,0 +1,41 @@
+From: Gonzalo Diaz Lopez
+Subject: [PATCH] RootFileHandler: don't call TSSLSocket::SetUpSSL (ROOT without SSL)
+
+Our ROOT is built with -Dminimal=ON, which implies ssl=OFF: libNet then has
+no TSSLSocket, but ROOT still installs TSSLSocket.h. GaudiSvc compiled and
+linked, and libGaudiSvc.so failed at load time ("undefined symbol:
+ROOT::Deprecated::TSSLSocket::SetUpSSL"), first seen when genconf dlopens it.
+
+RootFileHandler::setupSSL() is not called anywhere in Gaudi v40r5, so this
+changes no behaviour: if it is ever called with X509 credentials it now
+reports an error and returns false instead of setting up SSL. The "NONE"
+case (no SSL wanted) still returns true.
+
+Upstream-Status: Inappropriate [ROOT built without SSL support]
+Signed-off-by: Gonzalo Diaz Lopez
+
+--- a/GaudiSvc/src/FileMgr/RootFileHandler.cpp	2026-12-16 10:37:40.130402857 +0100
++++ b/GaudiSvc/src/FileMgr/RootFileHandler.cpp	2026-12-16 10:37:40.246405346 +0100
+@@ -11,7 +11,6 @@
+ #include <GaudiKernel/IFileMgr.h>
+ #include <TFile.h>
+ #include <TROOT.h>
+-#include <TSSLSocket.h>
+ 
+ #include "RootFileHandler.h"
+ #include <GaudiKernel/MsgStream.h>
+@@ -149,9 +148,9 @@
+   if ( m_log.level() <= MSG::DEBUG )
+     m_log << MSG::DEBUG << "userProxy: " << m_userProxy << "  certDir: " << m_certDir << endmsg;
+ 
+-  TSSLSocket::SetUpSSL( m_userProxy.c_str(), m_certDir.c_str(), m_userProxy.c_str(), m_userProxy.c_str() );
+-
+-  m_ssl_setup = true;
+-
+-  return true;
++  // ROOT built without SSL support (-Dminimal=ON implies ssl=OFF): TSSLSocket
++  // is not in libNet, so calling TSSLSocket::SetUpSSL would leave libGaudiSvc
++  // with an unresolved symbol.
++  m_log << MSG::ERROR << "SSL (X509) setup is not supported: ROOT was built without SSL" << endmsg;
++  return false;
+ }

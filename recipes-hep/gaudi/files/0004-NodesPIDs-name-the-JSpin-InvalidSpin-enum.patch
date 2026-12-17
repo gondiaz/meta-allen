@@ -1,0 +1,28 @@
+From: Gonzalo Diaz Lopez
+Subject: [PATCH] NodesPIDs.h: name the JSpin InvalidSpin enum
+
+Clang names an anonymous type after its source location, as an absolute
+path: "Gaudi::Decays::Nodes::JSpin::(unnamed enum at <source dir>/
+GaudiPartProp/include/Gaudi/Decays/NodesPIDs.h:344:7)". genreflex stores that
+name in GaudiPartPropDict (generated .cxx and lib*Dict.so), so the build
+directory ends up in the installed files (Yocto QA "buildpaths"). No compiler
+option remaps it (clang only remaps such paths for debug info).
+
+Give the enum a name. JSpin::InvalidSpin keeps its value and stays an
+unscoped enumerator, so all uses (StatusCode{ InvalidSpin } in NodePIDs.cpp)
+are unchanged.
+
+Upstream-Status: Pending
+Signed-off-by: Gonzalo Diaz Lopez
+
+--- a/GaudiPartProp/include/Gaudi/Decays/NodesPIDs.h	2026-12-16 12:53:48.131458269 +0100
++++ b/GaudiPartProp/include/Gaudi/Decays/NodesPIDs.h	2026-12-16 12:53:48.155458783 +0100
+@@ -341,7 +341,7 @@
+      */
+     class GAUDI_API JSpin : public Any {
+     public:
+-      enum { InvalidSpin = 501 };
++      enum JSpinStatus { InvalidSpin = 501 };
+ 
+       /// constructor from the 2J+1
+       JSpin( const int spin );

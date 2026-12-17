@@ -1,0 +1,70 @@
+From: Gonzalo Diaz Lopez
+Subject: [PATCH] GaudiToolbox: run target tools through CMAKE_CROSSCOMPILING_EMULATOR
+
+At build time Gaudi runs genreflex (ROOT dictionaries: *Dict.cxx, .rootmap,
+_rdict.pcm), listcomponents (.components) and genconf (.confdb, *Conf.py).
+When cross compiling these are target binaries: genreflex comes from the
+target ROOT, listcomponents/genconf are built by Gaudi itself ("cannot
+execute binary file: Exec format error" on the build host). Prefix them with
+CMAKE_CROSSCOMPILING_EMULATOR (e.g. a qemu-user wrapper), after `run` so the
+emulated tool still gets the environment that `run` sets up. Running the
+*target* genreflex also keeps the dictionaries/PCMs target-correct (riscv64
+ABI, type sizes). Empty emulator = unchanged.
+
+genconfuser.py (*_user.confdb) imports GaudiKernel.ConfigurableDb, which
+loads libGaudiPluginService.so with ctypes. A build-host Python can't load
+the target library ("OSError: libGaudiPluginService.so: cannot open shared
+object file"), so let it be run by a target Python launcher given in
+GAUDI_CROSS_PYTHON (e.g. a script that runs the target python3 under
+qemu-user). Empty GAUDI_CROSS_PYTHON = unchanged (script run by its shebang).
+
+Upstream-Status: Pending
+Signed-off-by: Gonzalo Diaz Lopez
+
+--- a/cmake/GaudiToolbox.cmake	2026-12-15 17:17:54.774381176 +0100
++++ b/cmake/GaudiToolbox.cmake	2026-12-15 17:55:23.208700734 +0100
+@@ -484,7 +484,7 @@
+     # generate the list of components for all the plugins of the project
+     add_custom_command(TARGET ${plugin_name} POST_BUILD
+         BYPRODUCTS ${plugin_name}.components
+-        COMMAND run $<TARGET_FILE:Gaudi::listcomponents> --output ${plugin_name}.components $<TARGET_FILE_NAME:${plugin_name}>)
++        COMMAND run ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:Gaudi::listcomponents> --output ${plugin_name}.components $<TARGET_FILE_NAME:${plugin_name}>)
+     _merge_files(${PROJECT_NAME}_MergeComponents "${CMAKE_BINARY_DIR}/${PROJECT_NAME}.components" # see private functions at the end
+         ${plugin_name} "${CMAKE_CURRENT_BINARY_DIR}/${plugin_name}.components"
+         "Merging .components files for ${PROJECT_NAME}"
+@@ -496,7 +496,7 @@
+         BYPRODUCTS genConfDir/${package_name}/${plugin_name}.confdb
+                    genConfDir/${package_name}/${plugin_name}.confdb2_part
+                    genConfDir/${package_name}/${plugin_name}Conf.py # genConfDir/${package_name}/__init__.py
+-        COMMAND run $<TARGET_FILE:Gaudi::genconf>
++        COMMAND run ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:Gaudi::genconf>
+             --configurable-module=GaudiKernel.Proxy
+             --configurable-default-name=Configurable.DefaultName
+             --configurable-algorithm=ConfigurableAlgorithm
+@@ -1049,7 +1049,7 @@
+             file(RELATIVE_PATH dep_target "${CMAKE_BINARY_DIR}" "${gensrcdict}")
+         endif()
+         add_custom_command(OUTPUT ${gensrcdict} ${rootmapname} ${pcmfile}
+-            COMMAND run
++            COMMAND run ${CMAKE_CROSSCOMPILING_EMULATOR}
+                 ${ROOT_genreflex_CMD} # comes from ROOTConfig.cmake
+                     ${ARG_HEADERFILES}
+                     -o ${gensrcdict}
+@@ -1080,7 +1080,7 @@
+             set(_root_dicts_deps_warning 1 CACHE INTERNAL "")
+         endif()
+         add_custom_command(OUTPUT ${gensrcdict} ${rootmapname} ${pcmfile}
+-            COMMAND run
++            COMMAND run ${CMAKE_CROSSCOMPILING_EMULATOR}
+                 ${ROOT_genreflex_CMD} # comes from ROOTConfig.cmake
+                     ${ARG_HEADERFILES}
+                     -o ${gensrcdict}
+@@ -1297,7 +1297,7 @@
+     list(TRANSFORM modules_path_list PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/python/")
+     list(TRANSFORM modules_path_list APPEND ".py")
+     add_custom_command(OUTPUT "${output_file}"
+-        COMMAND run genconfuser.py
++        COMMAND run ${GAUDI_CROSS_PYTHON} genconfuser.py
+                 --build-dir ${CMAKE_BINARY_DIR}
+                 --project-name ${PROJECT_NAME}
+                 --root ${CMAKE_CURRENT_SOURCE_DIR}/python

@@ -50,6 +50,16 @@ Generated in `meta-genesys2-bsp/conf/`: `machine/microblaze-v-genesys2-sdt-mbv64
 
 ## First image
 
+The Allen Core stack goes into the board image through `build/conf/local.conf`
+(append; ROOT added 2026-11, Gaudi 2026-12-16):
+```
+# Allen Core stack on the board: Gaudi, ROOT (+ C++ headers for Cling)
+IMAGE_INSTALL:append = " gaudi root libstdc++-dev"
+```
+`gaudi` and `root` come from meta-allen ([04-root.md](04-root.md),
+[06-gaudi.md](06-gaudi.md)); `libstdc++-dev` provides the C++ headers Cling
+parses at run time. The very first image (2026-11-09) was built without this line.
+
 ```
 bitbake core-image-minimal        # ~4 h the first time (lpns245, TMPDIR on local disk)
 ls /data/ia/gdiazlop/yocto/build/tmp/deploy/images/microblaze-v-genesys2-sdt-mbv64/

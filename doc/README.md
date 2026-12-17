@@ -9,8 +9,10 @@ Follow the steps in order.
 | 3. Board BSP from the Vivado XSA + first image | [03-bsp-genesys2.md](03-bsp-genesys2.md) |
 | 4. ROOT: recipe, build, test | [04-root.md](04-root.md) |
 | 5. QEMU (qemuriscv64) build for application testing | [05-qemu-riscv64.md](05-qemu-riscv64.md) |
-| 6. Gaudi, Allen Core | to do |
+| 6. Gaudi: recipe, cross-compilation fixes, test job | [06-gaudi.md](06-gaudi.md) |
+| 7. Allen Core | to do |
 | Known issue: CephFS corrupts build output | [known-issue-cephfs.md](known-issue-cephfs.md) |
+| Known issue: "basehash value changed" for image tasks (CPU count in the zstd command) | [known-issue-cpu-count-hash.md](known-issue-cpu-count-hash.md) |
 
 ## Conventions
 
@@ -45,3 +47,5 @@ Follow the steps in order.
 | XSCT (trimmed) | 2026.1, `xsct-2026-1_0604.tar.xz` (sha256 ee79d756ef2820025b849508f083eec71027265e5ba8852e6c4094ccb0e8f195) |
 | system-device-tree-xlnx | xilinx_v2026.1 @ af0bf525f0b466b6266cfd92ef6fccd92ebed84e |
 | ROOT | v6-40-02 @ d4c0003542952bec9c4edc86c419784a32875e9d |
+| Gaudi | v40r5 @ 858dda97a0349fea8f980c53befa7536ab528fe8 (gitlab.cern.ch/gaudi/Gaudi) |
+| range-v3 | 0.12.0 @ a81477931a8aa2ad025c6bda0609f38e09e4d7ec |

@@ -1,0 +1,34 @@
+From: Gonzalo Diaz Lopez
+Subject: [PATCH] GaudiToolbox: pass GAUDI_GENREFLEX_OPTIONS to genreflex
+
+Add a project-wide variable with extra genreflex options, applied to every
+dictionary after its own OPTIONS. Used with --noIncludePaths: by default
+genreflex stores the build-time -I directories in each dictionary
+(includePaths[] in *Dict.cxx and lib*Dict.so), which are absolute paths of
+the build machine. With --noIncludePaths the dictionary relies on the
+standard include path and $ROOT_INCLUDE_PATH at run time instead, so the
+installed dictionaries are relocatable. Empty variable = unchanged.
+
+Applies on top of 0001.
+
+Upstream-Status: Pending
+Signed-off-by: Gonzalo Diaz Lopez
+
+--- b/cmake/GaudiToolbox.cmake	2026-12-15 17:55:23.208700656 +0100
++++ c/cmake/GaudiToolbox.cmake	2026-12-16 12:30:48.550010036 +0100
+@@ -1059,6 +1059,7 @@
+                     "-I$<JOIN:$<TARGET_PROPERTY:${dictionary},INCLUDE_DIRECTORIES>,;-I>"
+                     "-D$<JOIN:$<TARGET_PROPERTY:${dictionary},COMPILE_DEFINITIONS>,;-D>"
+                     ${ARG_OPTIONS}
++                    ${GAUDI_GENREFLEX_OPTIONS}
+             COMMAND run $<TARGET_FILE:Python::Interpreter>
+                 ${scan_dict_deps_command}
+                     "-I$<JOIN:$<TARGET_PROPERTY:${dictionary},INCLUDE_DIRECTORIES>,;-I>"
+@@ -1090,6 +1091,7 @@
+                     "-I$<JOIN:$<TARGET_PROPERTY:${dictionary},INCLUDE_DIRECTORIES>,;-I>"
+                     "-D$<JOIN:$<TARGET_PROPERTY:${dictionary},COMPILE_DEFINITIONS>,;-D>"
+                     ${ARG_OPTIONS}
++                    ${GAUDI_GENREFLEX_OPTIONS}
+             DEPENDS ${ARG_HEADERFILES} ${ARG_SELECTION}
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+             COMMENT "Generating ${dictionary}.cxx and ${dictionary}.rootmap and ${dictionary}_rdict.pcm"
