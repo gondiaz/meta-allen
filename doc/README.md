@@ -46,6 +46,5 @@ Follow the steps in order.
 | gen-machine-conf | xlnx_rel_v2026.2 @ 5758d6da142a60efd11ac4fa5768f9f9582636b3 |
 | XSCT (trimmed) | 2026.1, `xsct-2026-1_0604.tar.xz` (sha256 ee79d756ef2820025b849508f083eec71027265e5ba8852e6c4094ccb0e8f195) |
 | system-device-tree-xlnx | xilinx_v2026.1 @ af0bf525f0b466b6266cfd92ef6fccd92ebed84e |
-| ROOT | v6-40-02 @ d4c0003542952bec9c4edc86c419784a32875e9d |
-| Gaudi | v40r5 @ 858dda97a0349fea8f980c53befa7536ab528fe8 (gitlab.cern.ch/gaudi/Gaudi) |
-| range-v3 | 0.12.0 @ a81477931a8aa2ad025c6bda0609f38e09e4d7ec |
+| ROOT | v6-40-02 @ d4c0003542952bec9c4edc86c419784a32875e9d (C++23) |
+| Gaudi | v41r1 @ 4c11ceb31c4b0b2e906f20073a54cfa5b455bb61 (gitlab.cern.ch/gaudi/Gaudi) |

@@ -3,37 +3,38 @@ HOMEPAGE = "https://gitlab.cern.ch/gaudi/Gaudi"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=e23fadd6ceef8c618fc1c65191d846fa"
 
-# Tag v40r5
+# Tag v41r1 (Allen Core gdiazlop-nightlies requires Gaudi >= 41.1; same version
+# as allen-core-containers MR !16).
 SRC_URI = "git://gitlab.cern.ch/gaudi/Gaudi.git;protocol=https;nobranch=1 \
            file://0001-GaudiToolbox-run-target-tools-through-CMAKE_CROSSCOMPILING_EMULATOR.patch \
-           file://0002-RootFileHandler-don-t-call-TSSLSocket-SetUpSSL.patch \
-           file://0003-GaudiToolbox-pass-GAUDI_GENREFLEX_OPTIONS-to-genreflex.patch \
-           file://0004-NodesPIDs-name-the-JSpin-InvalidSpin-enum.patch \
-           file://0005-PluginService-also-read-components-from-the-default-plugin-path.patch \
+           file://0002-GaudiToolbox-pass-GAUDI_GENREFLEX_OPTIONS-to-genreflex.patch \
+           file://0003-NodesPIDs-name-the-JSpin-InvalidSpin-enum.patch \
           "
 # 0001: run target tools (genreflex, listcomponents, genconf, genconfuser.py)
 #       through qemu, see do_configure:prepend.
-# 0002: our ROOT is minimal (ssl=OFF), so libNet has no TSSLSocket and
-#       libGaudiSvc.so failed to load. RootFileHandler::setupSSL() (X509
-#       certificates for root:// grid access) is never called in v40r5, so no
-#       behaviour change.
-# 0003: GAUDI_GENREFLEX_OPTIONS, used for --noIncludePaths (see EXTRA_OECMAKE).
-# 0004: name the anonymous enum in JSpin (NodesPIDs.h). Clang names anonymous
+# 0002: GAUDI_GENREFLEX_OPTIONS, used for --noIncludePaths (see EXTRA_OECMAKE).
+# 0003: name the anonymous enum in JSpin (NodesPIDs.h). Clang names anonymous
 #       types "(unnamed enum at <absolute source path>:line:col)" and genreflex
 #       stores that in GaudiPartPropDict: a build path in gaudi-src (buildpaths).
 #       JSpin::InvalidSpin is unchanged.
-# 0005: the plugin service read the component catalogue (*.components) only
-#       from $GAUDI_PLUGIN_PATH and $LD_LIBRARY_PATH, so on the image (no such
-#       environment) nothing was found ("No Service factory for EvtDataSvc").
-#       Also read it from its own install dir (/usr/lib), with lowest priority.
-SRCREV = "858dda97a0349fea8f980c53befa7536ab528fe8"
+# Dropped with v41r1 (fixed upstream):
+# - v40r5 0002 (TSSLSocket::SetUpSSL in RootFileHandler): the SSL code is gone.
+# - v40r5 0005 (read *.components from the plugin service's own dir):
+#   getPluginSearchPath() now ends with the library's own dir (/usr/lib).
+SRCREV = "4c11ceb31c4b0b2e906f20073a54cfa5b455bb61"
 
-inherit cmake python3native python3-dir qemu
+inherit cmake pkgconfig python3native python3-dir qemu
 
-# From cmake/GaudiDependencies.cmake (Boost: filesystem regex fiber thread
-# python unit_test_framework program_options log log_setup graph; ROOT: Core
-# RIO Hist Thread Matrix MathCore Net XMLIO Tree TreePlayer Graf3d Graf Gpad).
-DEPENDS = "boost root python3 tbb util-linux-libuuid zlib range-v3 microsoft-gsl fmt nlohmann-json"
+# From cmake/GaudiDependencies.cmake (v41r1). Boost: filesystem regex thread
+# python unit_test_framework program_options log log_setup graph atomic chrono
+# date_time headers; Python >= 3.12; ROOT >= 6.36: Core RIO Hist Thread Matrix
+# MathCore Net XMLIO Tree TreePlayer Graf3d Graf Gpad ROOTNTuple (built by our
+# minimal ROOT). v41r1 no longer uses range-v3, ZLIB or librt. zstd (optional,
+# GAUDI_USE_ZSTD, default ON as in allen-core-containers): Gaudi::NTuple::DiskBuffer
+# compression in GaudiUtils, found via pkg-config (libzstd).
+# C++ standard: Gaudi takes ROOT's (ROOT_CXX_STANDARD) and requires >= 23, so
+# ROOT must be built with CMAKE_CXX_STANDARD=23 (root_6.40.02.bb).
+DEPENDS = "boost root python3 tbb util-linux-libuuid microsoft-gsl fmt nlohmann-json zstd"
 # qemu-native provides qemu-riscv64 (user mode), used by gaudi-qemuwrapper below.
 DEPENDS += "qemu-native"
 
@@ -45,7 +46,7 @@ DEPENDS += "qemu-native"
 # GAUDI_INSTALL_PYTHONDIR (relative to the prefix): default "python" puts the
 # Python packages in /usr/python, which is not on Python's path; use the
 # standard site-packages (= PYTHON_SITEPACKAGES_DIR). GaudiConfig.cmake follows it.
-# GAUDI_GENREFLEX_OPTIONS=--noIncludePaths (patch 0003): by default genreflex
+# GAUDI_GENREFLEX_OPTIONS=--noIncludePaths (patch 0002): by default genreflex
 # stores the build-time -I dirs (work dir paths) in every dictionary
 # (includePaths[] in *Dict.cxx / lib*Dict.so). Without them Cling finds Gaudi's
 # headers through the standard include dir (/usr/include, gaudi-dev) and
@@ -62,7 +63,7 @@ EXTRA_OECMAKE = " \
     -DGAUDI_USE_XERCESC=OFF \
     -DGAUDI_USE_CLHEP=OFF \
     -DGAUDI_USE_HEPPDT=OFF \
-    -DGAUDI_USE_DOXYGEN=OFF \
+    -DGAUDI_USE_ZSTD=ON \
     -DGAUDI_USE_CUDA=OFF \
     -DBUILD_TESTING=OFF \
 "
@@ -137,10 +138,10 @@ EOF
 # --- Install fixes ------------------------------------------------------------
 # - gaudi-test-run, quick-merge: "#!/usr/bin/env python"; Yocto has no `python`,
 #   only python3.
-# - GaudiTargets.cmake links the sysroot's librt by absolute path
-#   (<recipe-sysroot>/usr/lib/librt.so): turn sysroot libs into plain names
-#   ("rt") so consumers (Allen) link their own sysroot's lib, and fail if any
-#   build path is left in the CMake config.
+# - GaudiTargets.cmake may link sysroot libs by absolute path (v40r5:
+#   <recipe-sysroot>/usr/lib/librt.so): turn them into plain names ("rt") so
+#   consumers (Allen) link their own sysroot's lib, and fail if any build path
+#   is left in the CMake config.
 do_install:append() {
     for f in ${D}${bindir}/*; do
         if head -n 1 "$f" | grep -q '^#! */usr/bin/env python$'; then
@@ -170,8 +171,14 @@ FILES:${PN} += " \
     ${libdir}/*.components \
     ${libdir}/*.confdb \
     ${libdir}/*.confdb2 \
+    ${libdir}/gaudi-plugins \
     ${PYTHON_SITEPACKAGES_DIR} \
 "
+# v41r1: plugins (gaudi_add_module) and the merged Gaudi.components/.confdb/.confdb2
+# go to GAUDI_INSTALL_PLUGINDIR = ${libdir}/gaudi-plugins (new upstream default,
+# kept). libGaudiPluginService is built with PLUGIN_PATH_RELATIVE=gaudi-plugins,
+# so it searches /usr/lib/gaudi-plugins by itself (after $GAUDI_PLUGIN_PATH and
+# $LD_LIBRARY_PATH); dlopen of a plugin uses that path too.
 INSANE_SKIP:${PN} += "dev-so"
 # Scripts in ${bindir} (gaudirun.py, genconfuser.py …) are python3.
 # Yocto splits the Python standard library into packages (python3-manifest.json);
@@ -188,11 +195,15 @@ RDEPENDS:${PN} += " \
     python3-numbers python3-pickle python3-pprint python3-xml \
     python3-db python3-sqlite3 \
 "
+# Not covered (v41r1): the new `gaudiexec` script (Gaudi.Exec package) imports
+# pydantic (meta-python python3-pydantic, whose pydantic-core is a Rust build)
+# plus ast/bdb/shlex/annotationlib. gaudirun.py and the Gaudi executable don't
+# use it, so it is not pulled in; add python3-pydantic here if it is needed.
 # buildpaths: the only build paths left in ${PN} are in the *_rdict.pcm files:
 # a ROOT file records the name it was written under (TFile name =
 # <build dir>/<pkg>/<dict>_rdict.pcm). It's metadata only: ROOT loads the pcm
 # from next to lib*Dict.so and never opens that name. The file is binary
 # (ROOT format), so it can't be rewritten. The include paths are gone thanks to
-# --noIncludePaths and the anonymous-enum name thanks to patch 0004, so gaudi-src
+# --noIncludePaths and the anonymous-enum name thanks to patch 0003, so gaudi-src
 # (generated *Dict.cxx) needs no skip.
 INSANE_SKIP:${PN} += "buildpaths"

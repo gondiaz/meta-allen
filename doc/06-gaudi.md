@@ -1,21 +1,31 @@
 # 6. Gaudi
 
-Recipe: [`recipes-hep/gaudi/gaudi_40.5.bb`](../recipes-hep/gaudi/gaudi_40.5.bb)
-(Gaudi v40r5 @ 858dda97a0349fea8f980c53befa7536ab528fe8, from gitlab.cern.ch).
+Recipe: [`recipes-hep/gaudi/gaudi_41.1.bb`](../recipes-hep/gaudi/gaudi_41.1.bb)
+(Gaudi v41r1 @ 4c11ceb31c4b0b2e906f20073a54cfa5b455bb61, from gitlab.cern.ch).
 Depends on the ROOT recipe ([04-root.md](04-root.md)) and on oe-core/meta-oe
-boost, tbb, fmt, nlohmann-json, microsoft-gsl, util-linux-libuuid, python3, plus
-our `range-v3`.
+boost, tbb, fmt, nlohmann-json, microsoft-gsl, util-linux-libuuid, python3, zstd.
 
-Status (2026-12-16): **builds and packages cleanly** with patches 0001–0005
-(gaudi, gaudi-dev, gaudi-dbg, gaudi-src; QA clean, no `INSANE_SKIP` for gaudi-src).
-In `core-image-minimal` of both build dirs (manifests: `gaudi 40.5`, `root 6.40.02`):
-- `build-qemu` (qemuriscv64): image built 2026-12-16 with patch 0005.
-- `build` (Genesys 2 MicroBlaze V, `microblaze-v-genesys2-sdt-mbv64`): image built 2026-12-16.
+Version: Allen Core (branch `gdiazlop-nightlies`) requires Gaudi ≥ 41.1, the same
+version as allen-core-containers MR !16. Changes from v40r5 that matter here:
+- **C++23 required.** Gaudi takes ROOT's standard (`ROOT_CXX_STANDARD`) and stops
+  if it is below 23, so ROOT is built with `CMAKE_CXX_STANDARD=23`.
+- ROOT ≥ 6.36 with the `ROOTNTuple` component (built by our minimal ROOT).
+- range-v3, zlib and librt are no longer used (our range-v3 recipe was removed),
+  Doxygen option gone (`GAUDI_USE_DOXYGEN`). New optional zstd
+  (`GAUDI_USE_ZSTD=ON`, found via pkg-config, `inherit pkgconfig`).
+- Fixed upstream, so our v40r5 patches were dropped: the SSL call in
+  `RootFileHandler` (old 0002) is gone, and the plugin service now also reads
+  `*.components` from its own directory (old 0005). Remaining patches renumbered
+  0001–0003.
+- New `gaudiexec` script (`Gaudi.Exec`) needs pydantic, not in the image (see below).
 
-Run test on QEMU: TinyExperiment works with `GAUDI_PLUGIN_PATH=/usr/lib` (image
-without patch 0005). Without the variable (image with patch 0005): verified only
-under qemu-user on an installed-layout copy, see "Plugin path" below. Not yet run
-on the board.
+Status (2026-12-17): **v41r1 builds and packages cleanly** (QA clean, no
+unresolved symbols) and is in `core-image-minimal` of both build dirs (manifests:
+`gaudi 41.1`, `root 6.40.02`). On the qemuriscv64 image `Gaudi /tmp/tiny.opts`
+and `gaudirun.py /tmp/tiny.opts` run TinyExperiment with the expected counters
+and no environment variables ("Welcome to ApplicationMgr (GaudiCoreSvc v41r1)";
+automated: `scripts/qemu-smoke-test.py`, see [05-qemu-riscv64.md](05-qemu-riscv64.md)).
+Not yet run on the board.
 
 ## Build
 
@@ -96,19 +106,19 @@ ApplicationMgr        INFO Application Manager Terminated successfully
 exercises the plugin service (`Gaudi.components`), job options, the event store,
 the algorithms and the monitoring counters.
 
-**Plugin path (2026-12-16, first run on QEMU):** without environment the job fails
-with `ServiceManager FATAL No Service factory for EvtDataSvc available` and
-`Algorithm of type … is unknown (No factory available)`. Gaudi's plugin service
-(`GaudiPluginService/src/PluginServiceV2.cpp`, `Registry::initialize()`) reads the
-`*.components` files only from the directories in `$GAUDI_PLUGIN_PATH` and
-`$LD_LIBRARY_PATH`, not from its own install dir (`/usr/lib`). **Fixed by patch
-0005**: the plugin service also reads its own directory, with the lowest
-priority. Images built before that need `GAUDI_PLUGIN_PATH=/usr/lib Gaudi /tmp/tiny.opts`
-(verified on QEMU 2026-12-16).
+**Plugin path:** no environment variable is needed. With v40r5 the job failed
+without environment (`ServiceManager FATAL No Service factory for EvtDataSvc
+available`): the plugin service read the `*.components` files only from
+`$GAUDI_PLUGIN_PATH` and `$LD_LIBRARY_PATH`, which we fixed with a patch (v40r5
+0005). v41r1 does the same upstream (`getPluginSearchPath()` ends with the
+library's own dir, `/usr/lib`). For an old v40r5 image without that patch:
+`GAUDI_PLUGIN_PATH=/usr/lib Gaudi /tmp/tiny.opts`.
 
 Python job options (`gaudirun.py`, e.g. `GaudiExamples/TinyExperiment/FullExperiment.py`)
 need more of the Python standard library than `python3-core`: see the recipe's
-`RDEPENDS`.
+`RDEPENDS`. The new `gaudiexec` (package `Gaudi.Exec`, v41) also imports
+**pydantic**, which is not in the image (meta-python `python3-pydantic`; its
+`python3-pydantic-core` is a Rust build). Add it to `RDEPENDS` if `gaudiexec` is needed.
 
 ## Why cross-compiling Gaudi is hard
 
@@ -130,25 +140,25 @@ equivalent). They are run under **qemu-user** instead, like ROOT's own rootcling
 |---|---|
 | genreflex / listcomponents / genconf: `Exec format error` | patch 0001: `COMMAND run ${CMAKE_CROSSCOMPILING_EMULATOR} <tool>` in `cmake/GaudiToolbox.cmake`; `-DCMAKE_CROSSCOMPILING_EMULATOR=${WORKDIR}/gaudi-qemuwrapper` (`inherit qemu`, `DEPENDS += qemu-native`). The wrapper keeps the `LD_LIBRARY_PATH` set by Gaudi's `run` script (build-tree plugins) in front of the sysroot libs |
 | Gaudi compiled against the build host's Python headers (python3-native `pyconfig.h`) | `-DPython_INCLUDE_DIR=${STAGING_INCDIR}/${PYTHON_DIR} -DPython_LIBRARY=${STAGING_LIBDIR}/lib${PYTHON_DIR}.so`. The interpreter stays native (build scripts) |
-| `genconfuser.py`: `OSError: libGaudiPluginService.so: cannot open shared object file` (x86 Python can't load a riscv64 lib) | patch 0001: `COMMAND run ${GAUDI_CROSS_PYTHON} genconfuser.py`; the recipe builds a riscv64 interpreter (`Py_BytesMain`, linked to the sysroot's libpython; the target python3 recipe doesn't stage `${bindir}`) and the launcher `gaudi-target-python` runs it under qemu with `PYTHONHOME=/usr` |
+| `genconfuser.py`: `OSError: libGaudiPluginService.so: cannot open shared object file` (x86 Python can't load a riscv64 lib) | patch 0001: `COMMAND run ${preload_sanitizer} ${GAUDI_CROSS_PYTHON} genconfuser.py`; the recipe builds a riscv64 interpreter (`Py_BytesMain`, linked to the sysroot's libpython; the target python3 recipe doesn't stage `${bindir}`) and the launcher `gaudi-target-python` runs it under qemu with `PYTHONHOME=/usr` |
 | Cling's C++ headers point into ROOT's work dir (`CLING_CXX_INCL`) | wrapper sets `CLING_CPPSYSINCL` to this recipe's sysroot `c++/<ver>`, `c++/<ver>/riscv64-poky-linux`, `c++/<ver>/backward` |
 | genconf aborts: `CIFactory.cpp collectModuleMaps … Assertion "Must exist!"` | see "qemu and access()" below: wrapper sets `ROOTIGNOREPREFIX=1 EXTRA_CLING_ARGS=--sysroot=<sysroot>`, do_configure links `<sysroot>/usr/etc -> ../etc/root` |
-| `libGaudiSvc.so: undefined symbol: ROOT::Deprecated::TSSLSocket::SetUpSSL` | patch 0002, see "ROOT without SSL" below |
-
+| v40r5 only: `libGaudiSvc.so: undefined symbol: ROOT::Deprecated::TSSLSocket::SetUpSSL` | v40r5 patch 0002 (removed the call). Not needed in v41r1: see "ROOT without SSL" below |
 | `installed-vs-shipped`: 110 files (Python packages in `/usr/python`, `*.pcm`, `*.rootmap`, `Gaudi.components/.confdb/.confdb2`); all 24 `lib*.so` silently in `gaudi-dev` | `-DGAUDI_INSTALL_PYTHONDIR=${baselib}/${PYTHON_DIR}/site-packages`; packaging like ROOT: `FILES_SOLIBSDEV = ""`, `FILES:${PN}` += `.so`, `.pcm`, `.rootmap`, `.components`, `.confdb`, `.confdb2`, site-packages; `INSANE_SKIP dev-so` |
 | `#!/usr/bin/env python` in `gaudi-test-run`, `quick-merge` (no `python` in Yocto) | `do_install:append` rewrites to `python3`; `RDEPENDS python3-core` |
 | On the target `gaudirun.py`: `ModuleNotFoundError: No module named 'tempfile'` (Yocto splits the Python stdlib into packages) | `RDEPENDS:${PN}` += python3-ctypes, -io, -json, -logging, -multiprocessing, -numbers, -pickle, -pprint, -xml (imports of gaudirun.py and Gaudi's Python packages, mapped with oe-core's `python3-manifest.json`), python3-db + python3-sqlite3 (`Gaudi.confdb2` is an SQLite shelve: native Python 3.14's default dbm) |
-| On the target: `ServiceManager FATAL No Service factory for EvtDataSvc available` (no environment: the plugin service read `*.components` only from `$GAUDI_PLUGIN_PATH`/`$LD_LIBRARY_PATH`) | patch 0005: `Registry::initialize()` also reads `getDefaultPluginPath()` (dir of `libGaudiPluginService.so` = `/usr/lib`), after `$LD_LIBRARY_PATH`; the registry keeps the first entry of a factory, so the environment still wins |
-| `GaudiTargets.cmake` links `<recipe-sysroot>/usr/lib/librt.so` by absolute path | `do_install:append` turns sysroot libs into names (`rt`), `bbfatal` if a build path is left in the CMake config |
-| `buildpaths`: genreflex stores the build-time `-I` dirs in every dictionary (`includePaths[]` in `lib*Dict.so` and in the generated `*Dict.cxx` shipped in `gaudi-src`) | patch 0003 + `-DGAUDI_GENREFLEX_OPTIONS=--noIncludePaths`: no paths stored; Cling finds Gaudi's headers via `/usr/include` and `$ROOT_INCLUDE_PATH`. No skip needed for `gaudi-src` |
-| `buildpaths` in `gaudi-src` `GaudiPartPropDict.cxx`: `JSpin::(unnamed enum at <source dir>/…/NodesPIDs.h:344:7)` (clang names anonymous types after their absolute source location; no option remaps it outside debug info) | patch 0004 names the enum (`enum JSpinStatus { InvalidSpin = 501 };`); `JSpin::InvalidSpin` unchanged. No skip needed for `gaudi-src` |
+| v40r5 only, on the target: `ServiceManager FATAL No Service factory for EvtDataSvc available` (no environment: the plugin service read `*.components` only from `$GAUDI_PLUGIN_PATH`/`$LD_LIBRARY_PATH`) | v40r5 patch 0005. v41r1 does it upstream: `getPluginSearchPath()` = `$GAUDI_PLUGIN_PATH`, `$LD_LIBRARY_PATH`, then the library's own dir (`/usr/lib`) |
+| v41r1: `installed-vs-shipped`, 15 files in `/usr/lib/gaudi-plugins/` (new default `GAUDI_INSTALL_PLUGINDIR = lib/gaudi-plugins`) | `FILES:${PN} += ${libdir}/gaudi-plugins`. Upstream layout kept: libGaudiPluginService is built with `PLUGIN_PATH_RELATIVE=gaudi-plugins` and searches that dir by itself |
+| v40r5: `GaudiTargets.cmake` links `<recipe-sysroot>/usr/lib/librt.so` by absolute path (kept as a check for v41r1) | `do_install:append` turns sysroot libs into names (`rt`), `bbfatal` if a build path is left in the CMake config |
+| `buildpaths`: genreflex stores the build-time `-I` dirs in every dictionary (`includePaths[]` in `lib*Dict.so` and in the generated `*Dict.cxx` shipped in `gaudi-src`) | patch 0002 + `-DGAUDI_GENREFLEX_OPTIONS=--noIncludePaths`: no paths stored; Cling finds Gaudi's headers via `/usr/include` and `$ROOT_INCLUDE_PATH`. No skip needed for `gaudi-src` |
+| `buildpaths` in `gaudi-src` `GaudiPartPropDict.cxx`: `JSpin::(unnamed enum at <source dir>/…/NodesPIDs.h:336:7)` (clang names anonymous types after their absolute source location; no option remaps it outside debug info) | patch 0003 names the enum (`enum JSpinStatus { InvalidSpin = 501 };`); `JSpin::InvalidSpin` unchanged. No skip needed for `gaudi-src` |
 | `buildpaths`: each `*_rdict.pcm` records its own name at write time (`TFile` name = `<build dir>/<pkg>/<dict>_rdict.pcm`) | `INSANE_SKIP:${PN} += "buildpaths"`: metadata only (ROOT loads the pcm from next to `lib*Dict.so`), binary ROOT file, can't be rewritten |
 
 ## Packages
 
 | Package | Contents |
 |---|---|
-| `gaudi` | `/usr/bin` tools, `/usr/lib/lib*.so` (libraries + plugins), `*.components`, `*.confdb`, `*.confdb2`, `*.rootmap`, `*_rdict.pcm`, Python packages in `/usr/lib/python3.14/site-packages` |
+| `gaudi` | `/usr/bin` tools, `/usr/lib/lib*.so` (libraries, dictionaries), `*.rootmap`, `*_rdict.pcm`; `/usr/lib/gaudi-plugins/` (plugins + `Gaudi.components`, `Gaudi.confdb`, `Gaudi.confdb2`); Python packages in `/usr/lib/python3.14/site-packages` |
 | `gaudi-dev` | headers (`/usr/include/Gaudi*`, `RootCnv`), CMake config (`/usr/lib/cmake/Gaudi`) |
 
 Not in `gaudi`: headers. Cling only needs them for interactive/JIT use of Gaudi
@@ -170,30 +180,28 @@ which the link points to our gnuinstall `<sysroot>/etc/root`.
 `--sysroot` makes Cling's default C include dir `<sysroot>/usr/include`.
 This only affects the build. On the target, `/etc/root` really exists.
 
-### ROOT without SSL (patch 0002)
+### ROOT without SSL
 
-Our ROOT is built with `-Dminimal=ON`, which also sets `ssl=OFF`. `libNet.so`
-then has no `TSSLSocket`, but ROOT still installs `TSSLSocket.h`. Gaudi's
-`GaudiSvc/src/FileMgr/RootFileHandler.cpp` calls `TSSLSocket::SetUpSSL()` in
-`RootFileHandler::setupSSL()`. Shared libraries may link with unresolved
-symbols, so this compiled and linked, and failed only when `libGaudiSvc.so` was
-loaded (first by genconf).
-
-`setupSSL()` configures X509 certificates (grid user proxy + CA directory, from
-the `FileMgr` properties `TSSL_UserProxy` / `TSSL_CertDir` or `$X509_USER_PROXY`
-/ `$X509_CERT_DIR`) for opening ROOT files on remote grid storage over SSL. It is
-**not called anywhere in Gaudi v40r5**. Patch 0002 removes the call: if
-`setupSSL()` is ever called with credentials it logs
-`SSL (X509) setup is not supported: ROOT was built without SSL` and returns
-false. No behaviour changes for local files.
+Our ROOT is built with `-Dminimal=ON`, which also sets `ssl=OFF`: `libNet.so`
+has no `TSSLSocket`, but ROOT still installs `TSSLSocket.h`. Gaudi v40r5's
+`GaudiSvc/src/FileMgr/RootFileHandler.cpp` called `TSSLSocket::SetUpSSL()` (in
+`setupSSL()`, never called), so `libGaudiSvc.so` linked with an unresolved
+symbol and failed when loaded (first by genconf); v40r5 patch 0002 removed the
+call. **v41r1 has no SSL code in RootFileHandler**, so no patch is needed.
 
 If remote ROOT files (`root://`, `https://`, S3) are ever needed on the board,
-enable `ssl` (and `xrootd`/`davix`) in the ROOT recipe and drop patch 0002.
+enable `ssl` (and `xrootd`/`davix`) in the ROOT recipe.
 
 **Projects built on Gaudi (Allen)** generate their dictionaries with Gaudi's
-installed `GaudiToolbox.cmake` (with patches 0001 and 0003). Their recipes need
+installed `GaudiToolbox.cmake` (with patches 0001 and 0002). Their recipes need
 the same `-DCMAKE_CROSSCOMPILING_EMULATOR=…`, `-DGAUDI_CROSS_PYTHON=…` and
-`-DGAUDI_GENREFLEX_OPTIONS=--noIncludePaths`.
+`-DGAUDI_GENREFLEX_OPTIONS=--noIncludePaths`. Plugin dir: Allen Core sets its own
+`GAUDI_INSTALL_PLUGINDIR` to `lib` (top-level CMakeLists.txt), and the Gaudi
+plugin service only searches `$GAUDI_PLUGIN_PATH`, `$LD_LIBRARY_PATH` and
+`/usr/lib/gaudi-plugins`. So either install Allen's plugins in `lib/gaudi-plugins`
+(override in the recipe) or set `GAUDI_PLUGIN_PATH=/usr/lib` on the target. Allen
+Core's default C++ standard is 20 (cache variable) while Gaudi is C++23: pass
+`-DCMAKE_CXX_STANDARD=23` to match. Both to be decided with the Allen recipe.
 
 Check after a build that no Gaudi library has unresolved strong symbols
 (compare `nm -D --undefined-only` of `build/**/*.so` against the defined symbols

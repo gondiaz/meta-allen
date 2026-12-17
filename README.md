@@ -20,8 +20,14 @@ Board builds additionally need meta-xilinx and meta-arm: see [doc/02-yocto-setup
 
 | Recipe | Version | Status |
 |---|---|---|
-| `recipes-hep/root` | ROOT 6.40.02 (`-Dminimal=ON`) | builds; runs in the booted qemuriscv64 image with a header-path workaround ([doc/04-root.md](doc/04-root.md)) |
-| Gaudi, Allen Core and their dependencies | — | to do |
+| `recipes-hep/root` | ROOT 6.40.02 (`-Dminimal=ON`, C++23) | builds; runs in the qemuriscv64 image, TTree + RNTuple I/O ([doc/04-root.md](doc/04-root.md)) |
+| `recipes-hep/gaudi` | Gaudi v41r1 | builds; TinyExperiment runs in the qemuriscv64 image (`Gaudi`, `gaudirun.py`) ([doc/06-gaudi.md](doc/06-gaudi.md)) |
+| Allen Core | — | to do |
+
+Other dependencies (boost, tbb, fmt, nlohmann-json, microsoft-gsl, zstd, python3)
+come from oe-core / meta-oe. range-v3 was dropped with Gaudi v41r1.
+`scripts/qemu-smoke-test.py` boots the qemuriscv64 image and runs the ROOT + Gaudi
+smoke tests ([doc/05-qemu-riscv64.md](doc/05-qemu-riscv64.md)).
 
 ## Usage
 

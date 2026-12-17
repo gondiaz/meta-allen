@@ -1,10 +1,18 @@
 # 4. ROOT
 
 Recipe: [`recipes-hep/root/root_6.40.02.bb`](../recipes-hep/root/root_6.40.02.bb)
-(ROOT v6-40-02, `-Dminimal=ON`, bundled LLVM 20 / Cling).
+(ROOT v6-40-02, `-Dminimal=ON`, bundled LLVM 20 / Cling, **C++23**).
 `minimal` also turns off `ssl`, `xrootd`, `davix`: no remote file access
 (`root://`, `https://`, S3). `TSSLSocket.h` is still installed but libNet has no
-TSSLSocket (Gaudi needs patch 0002 for that, see [06-gaudi.md](06-gaudi.md)).
+TSSLSocket (Gaudi v40r5 needed a patch for that; v41r1 doesn't, see [06-gaudi.md](06-gaudi.md)).
+`minimal` still builds `ROOTNTuple`, which Gaudi ≥ v41 requires.
+
+**C++ standard:** `-DCMAKE_CXX_STANDARD=23` (was 20 until 2026-12-17). Gaudi
+v41r1 takes ROOT's standard (`ROOT_CXX_STANDARD` in ROOTConfig.cmake) and refuses
+anything below C++23; allen-core-containers builds ROOT the same way (MR !16).
+It is also the standard Cling uses on the target (std.pcm and the module PCMs
+are built with it): `root -b -q -e 'std::cout << __cplusplus'` prints `202302`.
+Changing it rebuilds ROOT and everything that depends on it.
 
 ## Build
 

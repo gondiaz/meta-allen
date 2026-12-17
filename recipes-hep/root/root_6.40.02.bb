@@ -41,8 +41,11 @@ DEPENDS += "qemu-native"
 # default `if(NOT DEFINED CMAKE_INSTALL_SYSCONFDIR)`, and cmake.bbclass already
 # passes /etc (likewise lib/include, so libs/headers go to /usr/lib, /usr/include).
 # Install prefix: cmake.bbclass passes CMAKE_INSTALL_PREFIX=${prefix} (= /usr).
+# CMAKE_CXX_STANDARD=23: Gaudi >= v41r1 takes ROOT's standard and requires
+# C++23 (same as allen-core-containers MR !16). It is also the standard Cling
+# uses at run time (std.pcm and the module PCMs are built with it).
 EXTRA_OECMAKE = " \
-    -DCMAKE_CXX_STANDARD=20 \
+    -DCMAKE_CXX_STANDARD=23 \
     -DCROSS_TOOLCHAIN_FLAGS_NATIVE='-DCMAKE_TOOLCHAIN_FILE=${WORKDIR}/toolchain-native.cmake' \
     -DCMAKE_CROSSCOMPILING_EMULATOR=${WORKDIR}/root-qemuwrapper \
     -DLLVM_HOST_TRIPLE=${TARGET_SYS} \

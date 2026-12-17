@@ -9,22 +9,24 @@ the build machine. With --noIncludePaths the dictionary relies on the
 standard include path and $ROOT_INCLUDE_PATH at run time instead, so the
 installed dictionaries are relocatable. Empty variable = unchanged.
 
-Applies on top of 0001.
+Applies on top of 0001. Rebased on v41r1 (new "-Wno-everything" after ${ARG_OPTIONS}).
 
 Upstream-Status: Pending
 Signed-off-by: Gonzalo Diaz Lopez
 
---- b/cmake/GaudiToolbox.cmake	2026-12-15 17:55:23.208700656 +0100
-+++ c/cmake/GaudiToolbox.cmake	2026-12-16 12:30:48.550010036 +0100
-@@ -1059,6 +1059,7 @@
+diff --git a/cmake/GaudiToolbox.cmake b/cmake/GaudiToolbox.cmake
+index a084daed..e5307b46 100644
+--- a/cmake/GaudiToolbox.cmake
++++ b/cmake/GaudiToolbox.cmake
+@@ -1109,6 +1109,7 @@ function(gaudi_add_dictionary dictionary)
                      "-I$<JOIN:$<TARGET_PROPERTY:${dictionary},INCLUDE_DIRECTORIES>,;-I>"
                      "-D$<JOIN:$<TARGET_PROPERTY:${dictionary},COMPILE_DEFINITIONS>,;-D>"
                      ${ARG_OPTIONS}
 +                    ${GAUDI_GENREFLEX_OPTIONS}
+                     "-Wno-everything"
              COMMAND run $<TARGET_FILE:Python::Interpreter>
                  ${scan_dict_deps_command}
-                     "-I$<JOIN:$<TARGET_PROPERTY:${dictionary},INCLUDE_DIRECTORIES>,;-I>"
-@@ -1090,6 +1091,7 @@
+@@ -1141,6 +1142,7 @@ function(gaudi_add_dictionary dictionary)
                      "-I$<JOIN:$<TARGET_PROPERTY:${dictionary},INCLUDE_DIRECTORIES>,;-I>"
                      "-D$<JOIN:$<TARGET_PROPERTY:${dictionary},COMPILE_DEFINITIONS>,;-D>"
                      ${ARG_OPTIONS}

@@ -18,12 +18,16 @@ object file"), so let it be run by a target Python launcher given in
 GAUDI_CROSS_PYTHON (e.g. a script that runs the target python3 under
 qemu-user). Empty GAUDI_CROSS_PYTHON = unchanged (script run by its shebang).
 
+Rebased on v41r1 (genconfuser.py now runs as `run ${preload_sanitizer} genconfuser.py`).
+
 Upstream-Status: Pending
 Signed-off-by: Gonzalo Diaz Lopez
 
---- a/cmake/GaudiToolbox.cmake	2026-12-15 17:17:54.774381176 +0100
-+++ b/cmake/GaudiToolbox.cmake	2026-12-15 17:55:23.208700734 +0100
-@@ -484,7 +484,7 @@
+diff --git a/cmake/GaudiToolbox.cmake b/cmake/GaudiToolbox.cmake
+index d0687e67..a084daed 100644
+--- a/cmake/GaudiToolbox.cmake
++++ b/cmake/GaudiToolbox.cmake
+@@ -495,7 +495,7 @@ function(gaudi_add_module plugin_name)
      # generate the list of components for all the plugins of the project
      add_custom_command(TARGET ${plugin_name} POST_BUILD
          BYPRODUCTS ${plugin_name}.components
@@ -32,7 +36,7 @@ Signed-off-by: Gonzalo Diaz Lopez
      _merge_files(${PROJECT_NAME}_MergeComponents "${CMAKE_BINARY_DIR}/${PROJECT_NAME}.components" # see private functions at the end
          ${plugin_name} "${CMAKE_CURRENT_BINARY_DIR}/${plugin_name}.components"
          "Merging .components files for ${PROJECT_NAME}"
-@@ -496,7 +496,7 @@
+@@ -507,7 +507,7 @@ function(gaudi_add_module plugin_name)
          BYPRODUCTS genConfDir/${package_name}/${plugin_name}.confdb
                     genConfDir/${package_name}/${plugin_name}.confdb2_part
                     genConfDir/${package_name}/${plugin_name}Conf.py # genConfDir/${package_name}/__init__.py
@@ -41,7 +45,7 @@ Signed-off-by: Gonzalo Diaz Lopez
              --configurable-module=GaudiKernel.Proxy
              --configurable-default-name=Configurable.DefaultName
              --configurable-algorithm=ConfigurableAlgorithm
-@@ -1049,7 +1049,7 @@
+@@ -1099,7 +1099,7 @@ function(gaudi_add_dictionary dictionary)
              file(RELATIVE_PATH dep_target "${CMAKE_BINARY_DIR}" "${gensrcdict}")
          endif()
          add_custom_command(OUTPUT ${gensrcdict} ${rootmapname} ${pcmfile}
@@ -50,7 +54,7 @@ Signed-off-by: Gonzalo Diaz Lopez
                  ${ROOT_genreflex_CMD} # comes from ROOTConfig.cmake
                      ${ARG_HEADERFILES}
                      -o ${gensrcdict}
-@@ -1080,7 +1080,7 @@
+@@ -1131,7 +1131,7 @@ function(gaudi_add_dictionary dictionary)
              set(_root_dicts_deps_warning 1 CACHE INTERNAL "")
          endif()
          add_custom_command(OUTPUT ${gensrcdict} ${rootmapname} ${pcmfile}
@@ -59,12 +63,12 @@ Signed-off-by: Gonzalo Diaz Lopez
                  ${ROOT_genreflex_CMD} # comes from ROOTConfig.cmake
                      ${ARG_HEADERFILES}
                      -o ${gensrcdict}
-@@ -1297,7 +1297,7 @@
-     list(TRANSFORM modules_path_list PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/python/")
-     list(TRANSFORM modules_path_list APPEND ".py")
+@@ -1355,7 +1355,7 @@ function(gaudi_generate_confuserdb)
+         set(preload_sanitizer env LD_PRELOAD=${PRELOAD_SANITIZER_LIB})
+     endif()
      add_custom_command(OUTPUT "${output_file}"
--        COMMAND run genconfuser.py
-+        COMMAND run ${GAUDI_CROSS_PYTHON} genconfuser.py
+-        COMMAND run ${preload_sanitizer} genconfuser.py
++        COMMAND run ${preload_sanitizer} ${GAUDI_CROSS_PYTHON} genconfuser.py
                  --build-dir ${CMAKE_BINARY_DIR}
                  --project-name ${PROJECT_NAME}
                  --root ${CMAKE_CURRENT_SOURCE_DIR}/python
