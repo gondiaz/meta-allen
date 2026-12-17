@@ -2,6 +2,9 @@
 
 Recipe: [`recipes-hep/root/root_6.40.02.bb`](../recipes-hep/root/root_6.40.02.bb)
 (ROOT v6-40-02, `-Dminimal=ON`, bundled LLVM 20 / Cling).
+`minimal` also turns off `ssl`, `xrootd`, `davix`: no remote file access
+(`root://`, `https://`, S3). `TSSLSocket.h` is still installed but libNet has no
+TSSLSocket (Gaudi needs patch 0002 for that, see [06-gaudi.md](06-gaudi.md)).
 
 ## Build
 
@@ -57,9 +60,62 @@ with the workaround below.
   `-DCLING_CXX_HEADERS` would make the modules mismatch their headers. Cling's CMake also
   discards a value that doesn't exist on the build host.
 
-Workaround (proven): make that path exist on the target as a link to `/usr/include/c++`:
+How Cling finds the C++ standard headers (`interpreter/cling/lib/Interpreter/CIFactory.cpp`,
+`ReadCompilerIncludePaths()` + the `CLING_CXX_INCL` fallback), first match wins:
+1. env var **`CLING_CPPSYSINCL`**: ":"-separated list of dirs, each passed to the built-in
+   Clang as `-cxx-isystem`. If set, steps 2–3 are skipped.
+2. run `CLING_CXX_RLTV` (`riscv64-poky-linux-g++ -xc++ -E -v /dev/null | sed …`) and read the
+   include dirs it prints. Only used to *ask* for the dirs, never to compile; absent on the
+   target (the "With exit code 0" in the error is `sed`'s).
+3. `CLING_CXX_INCL`, baked into `libCling.so` (`strings libCling.so | grep recipe-sysroot`).
+
+This affects every ROOT user on the target, not just the prompt: Cling starts as soon as a
+program uses ROOT I/O / `TClass` / dictionaries (Gaudi, Allen included).
+
+### Recipe fix (chosen 2026-12-15): ship the link of workaround 2
+
+`root_6.40.02.bb` `do_install` creates, inside the package, empty dirs + a symlink
+`${STAGING_DIR_TARGET}/usr/include/c++ -> /usr/include/c++` (the baked path of the same
+build; `do_install` fails if `CLING_CXX_INCL` in `cling-compiledata.h` is not under it).
+`FILES:${PN} += "${STAGING_DIR_TARGET}"`, `RDEPENDS:${PN} += "libstdc++-dev glibc-dev
+linux-libc-headers-dev"` (+ `INSANE_SKIP dev-deps`). No ROOT recompile: only install,
+packaging and the image rerun. Works for every process, no environment needed. Side effect:
+a `/data/…/recipe-sysroot/usr/include/c++` entry in the rootfs. Check on the target:
+`ls -l $(strings /usr/lib/libCling.so | grep -o '/[^:]*/recipe-sysroot/usr/include/c++' | head -n 1)`.
+
+The two manual workarounds below stay valid (older images, or images built without the fix).
+
+### Workaround 1 (verified 2026-12-15): `CLING_CPPSYSINCL`
+
+Set it in the environment of every process that uses ROOT. The headers come from
+`libstdc++-dev` (must be in the image); the three dirs are the ones `g++ -v` would print:
+```
+export CLING_CPPSYSINCL=/usr/include/c++/15.3.0:/usr/include/c++/15.3.0/riscv64-poky-linux:/usr/include/c++/15.3.0/backward
+root --version
+```
+- It is a list, like `PATH`: `ls` on the whole string fails; check the dirs one by one
+  (`ls -d /usr/include/c++/15.3.0{,/riscv64-poky-linux,/backward}`).
+- `15.3.0` is the GCC version of the image (`ls /usr/include/c++`); update it after a GCC upgrade.
+- Where to set it on the board:
+  - interactive shell: `export` as above (or in `~/.profile` if the rootfs is persistent);
+  - the application: in its launcher script (`export …; exec allen …`) or systemd unit
+    (`Environment=CLING_CPPSYSINCL=…`). A login-shell-only file (`/etc/profile.d`) is not
+    enough for services or programs started without a login shell.
+
+### Workaround 2 (verified 2026-11-27): make the baked path exist
+
+Link the build-time path to `/usr/include/c++` on the target, by hand (what the recipe fix
+does at build time). Works for every process, but puts a `/data/…` tree in the rootfs; the
+path differs per build dir, take it from `strings /usr/lib/libCling.so | grep recipe-sysroot`.
+`$P/c++` becomes a symlink that behaves like `/usr/include/c++` (nothing is copied). Use
+`ln -sfn`: with plain `ln -s`, a second run follows the existing link and creates
+`/usr/include/c++/c++` instead.
 ```
 P=/data/ia/gdiazlop/yocto/build-qemu/tmp/work/riscv64imafdc-poky-linux/root/6.40.02/recipe-sysroot/usr/include
-mkdir -p $P && ln -s /usr/include/c++ $P/c++
+mkdir -p $P && ln -sfn /usr/include/c++ $P/c++
 ```
-Also: ROOT calls `ldd` (`sh: ldd: command not found`, harmless). Proper recipe fix: to do.
+Also: ROOT calls `ldd` (`sh: ldd: command not found`, harmless).
+
+Alternative not taken: patch Cling to fall back to `/usr/include/c++/<gcc version>` when
+the baked path is missing (full recompile; would have to keep the build path first, because
+rootcling under qemu-user at build time must not pick up the build host's `/usr/include`).

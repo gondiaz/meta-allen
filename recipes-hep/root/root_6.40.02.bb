@@ -92,6 +92,13 @@ INSANE_SKIP:${PN} += "dev-so"
 # bin/root-config, rootssh (bash) and rootmv, rootprint… (python3)
 RDEPENDS:${PN} += "bash python3-core"
 
+# --- Sysroot for consumers (Gaudi, Allen Core) --------------------------------
+# ROOTConfig-targets.cmake imports ROOT::root, ROOT::genreflex … and CMake
+# fails if those files are missing; genreflex/rootcling also run (under qemu)
+# in consumer builds and need ROOT's etc/root (cling runtime headers).
+# By default only include/lib/share are staged.
+SYSROOT_DIRS += "${bindir} ${sysconfdir}/root"
+
 # --- Build paths (QA buildpaths) ---------------------------------------------
 # Text files that are *used* on the target or by consumers record the build
 # flags/paths: compiledata.h (ACLiC compiles macros with these flags on the
@@ -115,7 +122,39 @@ do_install:append() {
     rm -rf ${D}${libdir}/__pycache__
     # /usr/bin/python has no provider in Yocto (file-rdeps): use python3.
     sed -i -e '1s#^\#!.*python.*#\#!/usr/bin/env python3#' ${D}${sysconfdir}/root/pdg_table_update.py
+
+    # Cling's C++ standard header path (see "Cling header path" below).
+    # Fail if Cling's baked path is not where we put the link.
+    cxxincl=$(sed -n 's/^ *#define CLING_CXX_INCL "\(.*\)"$/\1/p' \
+              ${B}/interpreter/cling/lib/Interpreter/cling-compiledata.h)
+    case "$cxxincl" in
+        ${STAGING_DIR_TARGET}${includedir}/c++/*) ;;
+        *) bbfatal "CLING_CXX_INCL is not under ${STAGING_DIR_TARGET}${includedir}/c++: '$cxxincl'" ;;
+    esac
+    install -d ${D}${STAGING_DIR_TARGET}${includedir}
+    ln -sfn ${includedir}/c++ ${D}${STAGING_DIR_TARGET}${includedir}/c++
 }
+
+# --- Cling header path ------------------------------------------------------------
+# At configure time Cling asks the cross g++ for its C++ include dirs and bakes
+# them into libCling.so as CLING_CXX_INCL (cling-compiledata.h), i.e. the
+# build-time ${STAGING_DIR_TARGET}/usr/include/c++/<gcc version>:… On the target,
+# Cling first honours $CLING_CPPSYSINCL, then tries to run riscv64-poky-linux-g++
+# (absent), then falls back to CLING_CXX_INCL, which doesn't exist there →
+# "cannot extract standard library include paths" + CIFactory.cpp assertion.
+# Fix: ship that path in the package as empty dirs + a symlink
+#   ${STAGING_DIR_TARGET}/usr/include/c++ -> /usr/include/c++
+# so the baked path resolves to the libstdc++-dev headers on the target, for
+# every process (also Gaudi/Allen, which start Cling through ROOT I/O). The path
+# differs per build dir, but it always matches the libCling.so of the same build
+# (checked in do_install). Link target is /usr/..., so no symlink-to-sysroot QA.
+# Not staged for consumers (not in SYSROOT_DIRS).
+FILES:${PN} += "${STAGING_DIR_TARGET}"
+# Cling needs the headers at run time: libstdc++ (the link target), glibc and
+# the kernel headers that glibc's include. libstdc++-dev only *recommends*
+# glibc-dev (dropped with no-recommends images), so list them explicitly.
+RDEPENDS:${PN} += "libstdc++-dev glibc-dev linux-libc-headers-dev"
+INSANE_SKIP:${PN} += "dev-deps"
 # Binary build artefacts keep build paths by design and can't be rewritten:
 # - *.pcm (C++ modules) record the absolute paths of the headers they were
 #   built from; ROOT loads them with module validation disabled
